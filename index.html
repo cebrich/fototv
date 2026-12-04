@@ -6,28 +6,71 @@
 <title>Visor de fotos</title>
 <style>
 html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif;overflow:hidden}
-img{width:100vw;height:100vh;object-fit:contain;display:block}
-#info{position:fixed;left:3vw;bottom:3vh;background:rgba(0,0,0,.6);padding:8px 16px;border-radius:8px;font-size:2vw}
+img{position:fixed;top:0;left:0;width:100vw;height:100vh;object-fit:contain;background:#000}
+.fundido{animation:fundido 1.5s ease both}
+@keyframes fundido{from{opacity:0}}
+.zoom{animation:zoom 1.5s ease both}
+@keyframes zoom{from{opacity:0;transform:scale(.5)}}
+.alejar{animation:alejar 1.5s ease both}
+@keyframes alejar{from{opacity:0;transform:scale(1.5)}}
+.izq{animation:izq 1.5s ease both}
+@keyframes izq{from{transform:translateX(-100%)}}
+.der{animation:der 1.5s ease both}
+@keyframes der{from{transform:translateX(100%)}}
+.arriba{animation:arriba 1.5s ease both}
+@keyframes arriba{from{transform:translateY(-100%)}}
+.abajo{animation:abajo 1.5s ease both}
+@keyframes abajo{from{transform:translateY(100%)}}
+.circulo{animation:circulo 1.5s ease both}
+@keyframes circulo{from{-webkit-clip-path:circle(0%);clip-path:circle(0%)}to{-webkit-clip-path:circle(75%);clip-path:circle(75%)}}
+.giro{animation:giro 1.5s ease both}
+@keyframes giro{from{opacity:0;transform:rotate(12deg) scale(.8)}}
+/* Panel en la esquina inferior izquierda de la pantalla (superior izquierda con la tele girada) */
+#panel{position:fixed;z-index:10;left:1.5vw;top:calc(100vh - 1.5vw);transform-origin:0 0;transform:rotate(-90deg);background:rgba(0,0,0,.55);padding:1vw 1.6vw;border-radius:1vw;white-space:nowrap;line-height:1.35}
+#hora{font-size:4vw;font-weight:bold}
+#fecha,#tiempo{font-size:1.6vw}
+#info{font-size:1vw;opacity:.7}
+#info.oculto{display:none}
 </style>
 </head>
 <body>
-<img id="foto" alt="">
-<div id="info">Cargando…</div>
+<div id="panel"><div id="hora"></div><div id="fecha"></div><div id="tiempo">Cargando el tiempo…</div><div id="info">Cargando…</div></div>
 <script>
 // Si usas GitHub Pages se detectan solos. Si no, escríbelos aquí.
 var USUARIO = location.hostname.split('.')[0];
 var REPO = location.pathname.split('/')[1] || (USUARIO + '.github.io');
 var CARPETA = 'fotos';
-var SEGUNDOS = 8;
+var SEGUNDOS = 10;
+// Cambia la ciudad aquí o añade ?ciudad=Sevilla al final de la dirección
+var m = location.search.match(/[?&]ciudad=([^&]+)/);
+var CIUDAD = m ? decodeURIComponent(m[1]) : 'Madrid';
+var EFECTOS = ['fundido','zoom','alejar','izq','der','arriba','abajo','circulo','giro'];
 
 var fotos = [], i = 0, pausa = false, reloj;
-var img = document.getElementById('foto'), info = document.getElementById('info');
+var turno = 0, ultimo = '', info = document.getElementById('info');
 
 function mostrar(n) {
   if (!fotos.length) return;
   i = (n + fotos.length) % fotos.length;
+  var img = new Image(), mio = ++turno;
+  img.onload = function () {
+    if (mio !== turno) return;
+    var e;
+    do { e = EFECTOS[Math.floor(Math.random() * EFECTOS.length)]; } while (e === ultimo);
+    ultimo = e;
+    img.className = e;
+    document.body.appendChild(img);
+    setTimeout(function () {
+      var todas = document.querySelectorAll('body > img');
+      for (var k = 0; k < todas.length; k++) {
+        if (todas[k] === img) break;
+        document.body.removeChild(todas[k]);
+      }
+    }, 1600);
+  };
   img.src = CARPETA + '/' + encodeURIComponent(fotos[i]);
-  info.textContent = (i + 1) + ' / ' + fotos.length + (pausa ? '  ⏸' : '');
+  info.textContent = pausa ? '⏸' : '';
+  info.className = pausa ? '' : 'oculto';
   clearTimeout(reloj);
   if (!pausa) reloj = setTimeout(function () { mostrar(i + 1); }, SEGUNDOS * 1000);
 }
@@ -55,6 +98,49 @@ document.addEventListener('keydown', function (e) {
 });
 document.addEventListener('click', function () { mostrar(i + 1); });
 
+function el(id) { return document.getElementById(id); }
+
+function hora() {
+  var d = new Date();
+  el('hora').textContent = d.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
+  el('fecha').textContent = d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+}
+
+function cielo(c) {
+  if (c === 0) return '☀️ Despejado';
+  if (c <= 2) return '🌤️ Poco nuboso';
+  if (c === 3) return '☁️ Nublado';
+  if (c <= 48) return '🌫️ Niebla';
+  if (c <= 67) return '🌧️ Lluvia';
+  if (c <= 77) return '❄️ Nieve';
+  if (c <= 82) return '🌦️ Chubascos';
+  if (c <= 86) return '❄️ Nieve';
+  return '⛈️ Tormenta';
+}
+
+function pedir(url, ok) {
+  var x = new XMLHttpRequest();
+  function mal() { el('tiempo').textContent = 'Tiempo no disponible'; }
+  x.open('GET', url);
+  x.onload = function () { try { ok(JSON.parse(x.responseText)); } catch (e) { mal(); } };
+  x.onerror = mal;
+  x.send();
+}
+
+function tiempo() {
+  pedir('https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=' + encodeURIComponent(CIUDAD), function (g) {
+    var l = g.results[0];
+    pedir('https://api.open-meteo.com/v1/forecast?latitude=' + l.latitude + '&longitude=' + l.longitude +
+      '&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1', function (t) {
+      el('tiempo').innerText = l.name + ': ' + Math.round(t.current.temperature_2m) + '° ' + cielo(t.current.weather_code) +
+        '\nMáx ' + Math.round(t.daily.temperature_2m_max[0]) + '° · Mín ' + Math.round(t.daily.temperature_2m_min[0]) +
+        '° · Lluvia ' + t.daily.precipitation_probability_max[0] + '%';
+    });
+  });
+}
+
+hora(); setInterval(hora, 1000);
+tiempo(); setInterval(tiempo, 30 * 60 * 1000);
 cargar();
 setInterval(cargar, 10 * 60 * 1000); // busca fotos nuevas cada 10 min
 </script>
