@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visor de fotos</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif;overflow:hidden}
+img{width:100vw;height:100vh;object-fit:contain;display:block}
+#info{position:fixed;left:3vw;bottom:3vh;background:rgba(0,0,0,.6);padding:8px 16px;border-radius:8px;font-size:2vw}
+</style>
+</head>
+<body>
+<img id="foto" alt="">
+<div id="info">Cargando…</div>
+<script>
+// Si usas GitHub Pages se detectan solos. Si no, escríbelos aquí.
+var USUARIO = location.hostname.split('.')[0];
+var REPO = location.pathname.split('/')[1] || (USUARIO + '.github.io');
+var CARPETA = 'fotos';
+var SEGUNDOS = 8;
+
+var fotos = [], i = 0, pausa = false, reloj;
+var img = document.getElementById('foto'), info = document.getElementById('info');
+
+function mostrar(n) {
+  if (!fotos.length) return;
+  i = (n + fotos.length) % fotos.length;
+  img.src = CARPETA + '/' + encodeURIComponent(fotos[i]);
+  info.textContent = (i + 1) + ' / ' + fotos.length + (pausa ? '  ⏸' : '');
+  clearTimeout(reloj);
+  if (!pausa) reloj = setTimeout(function () { mostrar(i + 1); }, SEGUNDOS * 1000);
+}
+
+function cargar() {
+  var x = new XMLHttpRequest();
+  x.open('GET', 'https://api.github.com/repos/' + USUARIO + '/' + REPO + '/contents/' + CARPETA);
+  x.onload = function () {
+    if (x.status !== 200) { info.textContent = 'Error ' + x.status + ' al leer la carpeta'; return; }
+    var primera = !fotos.length;
+    fotos = JSON.parse(x.responseText)
+      .map(function (f) { return f.name; })
+      .filter(function (n) { return /\.(jpe?g|png|gif|webp)$/i.test(n); });
+    if (!fotos.length) info.textContent = 'No hay fotos en la carpeta';
+    else if (primera) mostrar(0);
+  };
+  x.onerror = function () { info.textContent = 'Sin conexión'; };
+  x.send();
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.keyCode === 39) mostrar(i + 1);
+  else if (e.keyCode === 37) mostrar(i - 1);
+  else if (e.keyCode === 13 || e.keyCode === 32) { pausa = !pausa; mostrar(i); }
+});
+document.addEventListener('click', function () { mostrar(i + 1); });
+
+cargar();
+setInterval(cargar, 10 * 60 * 1000); // busca fotos nuevas cada 10 min
+</script>
+</body>
+</html>
