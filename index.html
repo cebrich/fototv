@@ -36,7 +36,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif
 #hora,#fecha{position:absolute;z-index:10;white-space:nowrap;line-height:1;padding:.4vmax .6vmax;background:rgba(0,0,0,.5)}
 #hora,#fecha{writing-mode:vertical-rl;transform:rotate(180deg)}
 #hora{right:0;bottom:0;font-size:4vmax;font-weight:bold}
-#fecha{left:0;top:0;font-size:1.9vmax}
+#fecha{left:0;top:0;font-size:4vmax;font-weight:bold}
 #info{position:fixed;z-index:10;left:50%;top:50%;transform:rotate(-90deg);background:rgba(0,0,0,.6);padding:1vw;font-size:2vw}
 #info.oculto{display:none}
 /* Móvil en vertical: se gira todo para verlo derecho */
@@ -128,7 +128,7 @@ function el(id) { return document.getElementById(id); }
 function hora() {
   var d = new Date();
   el('hora').textContent = d.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
-  el('fecha').textContent = d.toLocaleDateString('es-ES', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+  el('fecha').textContent = d.toLocaleDateString('es-ES', {day: '2-digit', month: '2-digit', year: '2-digit'});
 }
 
 hora(); setInterval(hora, 1000);
