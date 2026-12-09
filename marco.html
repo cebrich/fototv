@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Visor de fotos con marco</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif;overflow:hidden}
+#escena{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden}
+.capa{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;background:#000}
+.capa img{width:100%;height:100%;object-fit:contain}
+.acercar img{animation:acercar 12s linear both}
+.separar img{animation:separar 12s linear both}
+@keyframes acercar{from{transform:scale(1)}to{transform:scale(1.04)}}
+@keyframes separar{from{transform:scale(1.04)}to{transform:scale(1)}}
+.fundido{animation:fundido 1.5s ease both}
+@keyframes fundido{from{opacity:0}}
+.zoom{animation:zoom 1.5s ease both}
+@keyframes zoom{from{opacity:0;transform:scale(.5)}}
+.alejar{animation:alejar 1.5s ease both}
+@keyframes alejar{from{opacity:0;transform:scale(1.5)}}
+.izq{animation:izq 1.5s ease both}
+@keyframes izq{from{transform:translateX(-100%)}}
+.der{animation:der 1.5s ease both}
+@keyframes der{from{transform:translateX(100%)}}
+.arriba{animation:arriba 1.5s ease both}
+@keyframes arriba{from{transform:translateY(-100%)}}
+.abajo{animation:abajo 1.5s ease both}
+@keyframes abajo{from{transform:translateY(100%)}}
+.circulo{animation:circulo 1.5s ease both}
+@keyframes circulo{from{-webkit-clip-path:circle(0%);clip-path:circle(0%)}to{-webkit-clip-path:circle(75%);clip-path:circle(75%)}}
+.giro{animation:giro 1.5s ease both}
+@keyframes giro{from{opacity:0;transform:rotate(12deg) scale(.8)}}
+/* Marco: dibujado como en la pantalla horizontal; los textos giran -90º para leerse en la tele girada.
+   Cabecera de la tele = banda izquierda; pie de la tele = banda derecha. */
+#escena{background:radial-gradient(ellipse at center,#0f3b2e 0%,#07201a 100%);font-family:Georgia,"Times New Roman",serif}
+#ventana{position:absolute;left:16vmin;right:16vmin;top:3.5vmin;bottom:3.5vmin;overflow:hidden;background:#000;
+  box-shadow:0 0 0 .7vmin #d4af37,0 0 0 1.4vmin #07201a,0 0 0 1.7vmin #d4af37,0 0 4vmin 2vmin rgba(0,0,0,.7)}
+.banda{position:absolute;top:0;bottom:0;width:16vmin;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:3.5vmin 0;box-sizing:border-box}
+#cabecera{left:0}
+#pie{right:0}
+.giro90,#hora,#fecha{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;text-align:center}
+#marca{flex:1;display:flex;align-items:center;justify-content:center;color:#f3e3a0}
+#marca b{display:block;font-size:3.4vmin;letter-spacing:.12em;line-height:1.3}
+#marca span{display:block;font-size:2.6vmin;letter-spacing:.3em;line-height:1.5;color:#d4af37}
+#logo{width:11vmin;height:11vmin;transform:rotate(-90deg);flex:none}
+#logo img,#logo svg{width:100%;height:100%;display:none}
+#hora,#fecha{color:#f3e3a0;font-weight:bold;line-height:1}
+#hora{font-size:7vmin}
+#fecha{font-size:5vmin;color:#d4af37}
+#info{position:fixed;z-index:10;left:50%;top:50%;transform:rotate(-90deg);background:rgba(0,0,0,.6);padding:1vw;font-size:2vw}
+#info.oculto{display:none}
+/* Móvil en vertical: se gira todo para verlo derecho */
+@media (orientation:portrait){#escena{width:100vh;height:100vw;left:100vw;transform-origin:0 0;transform:rotate(90deg)}}
+</style>
+</head>
+<body>
+<div id="escena">
+<div id="cabecera" class="banda">
+  <div id="marca"><div class="giro90"><b>LOTERÍAS Y APUESTAS</b><span>DEL ESTADO</span></div></div>
+  <!-- Logo: si subes un archivo logo.png a la repo se usa; si no, aparece este emblema genérico -->
+  <div id="logo">
+    <img src="logo.png" alt="" onload="this.style.display='block';this.nextElementSibling.style.display='none'" onerror="this.style.display='none'">
+    <svg viewBox="0 0 100 100" style="display:block"><circle cx="50" cy="50" r="46" fill="none" stroke="#d4af37" stroke-width="4"/>
+      <g fill="#d4af37"><circle cx="50" cy="32" r="14"/><circle cx="68" cy="50" r="14"/><circle cx="50" cy="68" r="14"/><circle cx="32" cy="50" r="14"/></g>
+      <circle cx="50" cy="50" r="7" fill="#07201a"/></svg>
+  </div>
+</div>
+<div id="ventana"></div>
+<div id="pie" class="banda">
+  <div id="fecha"></div>
+  <div id="hora"></div>
+</div>
+</div>
+<div id="info">Cargando…</div>
+<script>
+// Si usas GitHub Pages se detectan solos. Si no, escríbelos aquí.
+var USUARIO = location.hostname.split('.')[0];
+var REPO = location.pathname.split('/')[1] || (USUARIO + '.github.io');
+var CARPETA = 'fotos';
+var SEGUNDOS = 10;
+var EFECTOS = ['fundido','zoom','alejar','izq','der','arriba','abajo','circulo','giro'];
+
+var fotos = [], i = 0, pausa = false, reloj;
+var turno = 0, ultimo = '', info = document.getElementById('info');
+
+function mostrar(n) {
+  if (!fotos.length) return;
+  i = (n + fotos.length) % fotos.length;
+  var img = new Image(), mio = ++turno;
+  img.onload = function () {
+    if (mio !== turno) return;
+    var e;
+    do { e = EFECTOS[Math.floor(Math.random() * EFECTOS.length)]; } while (e === ultimo);
+    ultimo = e;
+    var capa = document.createElement('div');
+    capa.className = 'capa ' + e + (Math.random() < 0.5 ? ' acercar' : ' separar');
+    capa.appendChild(img);
+    el('ventana').appendChild(capa);
+    setTimeout(function () {
+      var todas = document.querySelectorAll('.capa');
+      for (var k = 0; k < todas.length; k++) {
+        if (todas[k] === capa) break;
+        todas[k].parentNode.removeChild(todas[k]);
+      }
+    }, 1600);
+  };
+  img.src = CARPETA + '/' + encodeURIComponent(fotos[i]);
+  info.textContent = pausa ? '⏸' : '';
+  info.className = pausa ? '' : 'oculto';
+  clearTimeout(reloj);
+  if (!pausa) reloj = setTimeout(function () { mostrar(i + 1); }, SEGUNDOS * 1000);
+}
+
+function cargar() {
+  var x = new XMLHttpRequest();
+  x.open('GET', 'https://api.github.com/repos/' + USUARIO + '/' + REPO + '/contents/' + CARPETA);
+  x.onload = function () {
+    if (x.status !== 200) { info.textContent = 'Error ' + x.status + ' al leer la carpeta'; return; }
+    var primera = !fotos.length;
+    fotos = JSON.parse(x.responseText)
+      .map(function (f) { return f.name; })
+      .filter(function (n) { return /\.(jpe?g|png|gif|webp)$/i.test(n); });
+    if (!fotos.length) info.textContent = 'No hay fotos en la carpeta';
+    else if (primera) mostrar(0);
+  };
+  x.onerror = function () { info.textContent = 'Sin conexión'; };
+  x.send();
+}
+
+document.addEventListener('keydown', function (e) {
+  if (e.keyCode === 39) mostrar(i + 1);
+  else if (e.keyCode === 37) mostrar(i - 1);
+  else if (e.keyCode === 13 || e.keyCode === 32) { pausa = !pausa; mostrar(i); }
+});
+// El primer toque pone pantalla completa; los siguientes pasan de foto
+var raiz = document.documentElement;
+function despierta() {
+  if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {});
+}
+document.addEventListener('click', function () {
+  despierta();
+  var completa = document.fullscreenElement || document.webkitFullscreenElement;
+  var pedir = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
+  if (!completa && pedir) pedir.call(raiz);
+  else mostrar(i + 1);
+});
+document.addEventListener('visibilitychange', function () { if (!document.hidden) despierta(); });
+
+function el(id) { return document.getElementById(id); }
+
+function hora() {
+  var d = new Date();
+  el('hora').textContent = d.toLocaleTimeString('es-ES', {hour: '2-digit', minute: '2-digit'});
+  el('fecha').textContent = d.toLocaleDateString('es-ES', {day: '2-digit', month: '2-digit', year: '2-digit'});
+}
+
+hora(); setInterval(hora, 1000);
+cargar();
+setInterval(cargar, 10 * 60 * 1000); // busca fotos nuevas cada 10 min
+</script>
+</body>
+</html>
